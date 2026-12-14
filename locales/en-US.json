@@ -144,7 +144,7 @@
     "modal_title": "Add to grocery cart",
     "description": "Ticked items go in the request. Basic spices start unticked because they are on hand. The request is copied and Claude Duet opens: paste it there.",
     "on_hand": "on hand",
-    "send": "Copy request & open Duet ({{count}})",
+    "send": "Copy & open Duet ({{count}})",
     "copied": "Request copied. Paste it into Claude Duet.",
     "copy_failed": "Could not copy the request to the clipboard."
   },
