@@ -1,9 +1,9 @@
 // Recipe → grocery cart (fork feature, jrutlen/NoteDiscovery)
 //
 // Recipe pages get a cart button. It lists the recipe's ingredients, leaves
-// basic spices unticked (they are on hand), and copies a request for Claude Duet
-// to add the ticked ones to the grocery pickup cart, then opens Duet. Duet has
-// no documented prefilled-message link, so the request goes on the clipboard.
+// basic spices unticked (they are on hand), and sends the ticked ones to the
+// grocery-cart service, which adds them to the Harris Teeter pickup cart. As a
+// fallback it can still copy a request for Claude Duet and open Duet.
 //
 // Pure functions only; the button and dialog live in app.js / index.html.
 // Works in the browser (window.RecipeCart) and in Node (module.exports) for tests.
@@ -14,6 +14,9 @@
     const SETTINGS = {
         STORE: 'Harris Teeter',
         DUET_URL: 'https://claude.ai/duet',
+        // grocery-cart service (stack /opt/stacks/grocery-cart on VM 100), same origin via Caddy.
+        CART_ENDPOINT: '/grocery-cart/add',
+        CART_URL: 'https://www.harristeeter.com/cart',
         // A note is a recipe if it has an "Ingredients" heading and either lives
         // under one of these folders or carries one of these tags.
         RECIPE_FOLDERS: ['Cooking/'],

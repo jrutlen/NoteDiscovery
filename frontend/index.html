@@ -2636,7 +2636,7 @@
                                             @click="openRecipeCart()"
                                             class="p-2 transition"
                                             style="color: var(--text-secondary);"
-                                            :title="t('recipe_cart.button_tooltip', {}, 'Add ingredients to grocery cart (Claude Duet)')"
+                                            :title="t('recipe_cart.button_tooltip', {}, 'Add ingredients to the grocery cart')"
                                             @mouseenter="$el.style.backgroundColor = 'var(--bg-secondary)'"
                                             @mouseleave="$el.style.backgroundColor = 'transparent'"
                                         >
@@ -3719,43 +3719,116 @@
                 <span x-text="recipeCartTitle"></span>
                 <span x-text="' · ' + (window.RecipeCart ? RecipeCart.SETTINGS.STORE : '')"></span>
             </p>
-            <p class="mb-3 text-xs" style="color: var(--text-tertiary);" x-text="t('recipe_cart.description', {}, 'Ticked items go in the request. Basic spices start unticked because they are on hand. The request is copied and Claude Duet opens: paste it there.')"></p>
-
-            <div class="overflow-y-auto mb-4 rounded border" style="border-color: var(--border-primary);">
-                <template x-for="(item, idx) in recipeCartItems" :key="idx">
-                    <div>
-                        <div x-show="item.group && (idx === 0 || recipeCartItems[idx - 1].group !== item.group)"
-                             class="px-3 pt-2 pb-1 text-xs font-semibold uppercase"
-                             style="color: var(--text-tertiary);"
-                             x-text="item.group"></div>
-                        <label class="flex items-start gap-2 px-3 py-1.5 text-sm cursor-pointer"
-                               :style="item.selected ? 'color: var(--text-primary);' : 'color: var(--text-tertiary);'">
-                            <input type="checkbox" class="mt-1 flex-shrink-0" x-model="item.selected" />
-                            <span class="flex-1" x-text="item.text"></span>
-                            <span x-show="item.staple" class="text-xs px-1.5 rounded flex-shrink-0"
-                                  style="background-color: var(--bg-tertiary); color: var(--text-tertiary);"
-                                  x-text="t('recipe_cart.on_hand', {}, 'on hand')"></span>
-                        </label>
+            <!-- Step 1: pick the ingredients -->
+            <template x-if="recipeCartStatus === 'select' || recipeCartStatus === 'working'">
+                <div class="flex flex-col min-h-0">
+                    <p class="mb-3 text-xs" style="color: var(--text-tertiary);" x-text="t('recipe_cart.description', {}, 'Ticked items are matched to store products and added to the pickup cart. Basic spices start unticked because they are on hand.')"></p>
+                    <div class="overflow-y-auto mb-4 rounded border" style="border-color: var(--border-primary);">
+                        <template x-for="(item, idx) in recipeCartItems" :key="idx">
+                            <div>
+                                <div x-show="item.group && (idx === 0 || recipeCartItems[idx - 1].group !== item.group)"
+                                     class="px-3 pt-2 pb-1 text-xs font-semibold uppercase"
+                                     style="color: var(--text-tertiary);"
+                                     x-text="item.group"></div>
+                                <label class="flex items-start gap-2 px-3 py-1.5 text-sm cursor-pointer"
+                                       :style="item.selected ? 'color: var(--text-primary);' : 'color: var(--text-tertiary);'">
+                                    <input type="checkbox" class="mt-1 flex-shrink-0" x-model="item.selected" :disabled="recipeCartStatus === 'working'" />
+                                    <span class="flex-1" x-text="item.text"></span>
+                                    <span x-show="item.staple" class="text-xs px-1.5 rounded flex-shrink-0"
+                                          style="background-color: var(--bg-tertiary); color: var(--text-tertiary);"
+                                          x-text="t('recipe_cart.on_hand', {}, 'on hand')"></span>
+                                </label>
+                            </div>
+                        </template>
                     </div>
-                </template>
-            </div>
+                    <div class="flex gap-2">
+                        <button 
+                            @click="closeRecipeCart()"
+                            :disabled="recipeCartStatus === 'working'"
+                            :class="recipeCartStatus === 'working' ? 'opacity-50 cursor-not-allowed' : ''"
+                            class="flex-1 px-4 py-2 rounded font-medium transition-colors"
+                            style="background-color: var(--bg-tertiary); color: var(--text-primary);"
+                            x-text="t('common.cancel', {}, 'Cancel')"
+                        ></button>
+                        <button 
+                            @click="addRecipeToCart()"
+                            :disabled="recipeCartSelectedCount === 0 || recipeCartStatus === 'working'"
+                            :class="(recipeCartSelectedCount === 0 || recipeCartStatus === 'working') ? 'opacity-50 cursor-not-allowed' : ''"
+                            class="flex-1 px-4 py-2 rounded font-medium text-white transition-colors"
+                            style="background-color: var(--accent-primary);"
+                            x-text="recipeCartStatus === 'working'
+                                ? t('recipe_cart.working', {}, 'Adding… (about 10 s)')
+                                : t('recipe_cart.add', { count: recipeCartSelectedCount }, 'Add to cart ({{count}})')"
+                        ></button>
+                    </div>
+                    <button x-show="recipeCartStatus === 'select'" @click="sendRecipeCart()"
+                            :disabled="recipeCartSelectedCount === 0"
+                            class="mt-2 text-xs underline self-center" style="color: var(--text-tertiary);"
+                            x-text="t('recipe_cart.send_duet', {}, 'Or copy a request for Claude Duet instead')"></button>
+                </div>
+            </template>
 
-            <div class="flex gap-2">
-                <button 
-                    @click="closeRecipeCart()"
-                    class="flex-1 px-4 py-2 rounded font-medium transition-colors"
-                    style="background-color: var(--bg-tertiary); color: var(--text-primary);"
-                    x-text="t('common.cancel', {}, 'Cancel')"
-                ></button>
-                <button 
-                    @click="sendRecipeCart()"
-                    :disabled="recipeCartSelectedCount === 0"
-                    :class="recipeCartSelectedCount === 0 ? 'opacity-50 cursor-not-allowed' : ''"
-                    class="flex-1 px-4 py-2 rounded font-medium text-white transition-colors"
-                    style="background-color: var(--accent-primary);"
-                    x-text="t('recipe_cart.send', { count: recipeCartSelectedCount }, 'Copy & open Duet ({{count}})')"
-                ></button>
-            </div>
+            <!-- Step 2: what was added -->
+            <template x-if="recipeCartStatus === 'done' && recipeCartResult">
+                <div class="flex flex-col min-h-0">
+                    <div class="overflow-y-auto mb-4 text-sm">
+                        <p class="mb-2 font-semibold" style="color: var(--success, #22c55e);"
+                           x-text="t('recipe_cart.added_title', { count: recipeCartResult.added.length }, 'Added {{count}} items to the cart')"></p>
+                        <template x-for="(a, idx) in recipeCartResult.added" :key="'a' + idx">
+                            <div class="py-1 border-b" style="border-color: var(--border-primary);">
+                                <div><span class="font-medium" x-text="a.quantity + ' × '"></span><span x-text="a.product"></span></div>
+                                <div class="text-xs" style="color: var(--text-tertiary);"
+                                     x-text="[a.size, a.price != null ? '$' + a.price : '', 'for: ' + a.ingredient].filter(Boolean).join(' · ')"></div>
+                            </div>
+                        </template>
+                        <template x-if="recipeCartResult.not_found.length">
+                            <div>
+                                <p class="mt-3 mb-1 font-semibold" style="color: var(--warning, #eab308);"
+                                   x-text="t('recipe_cart.not_found_title', {}, 'Not found at this store (get these elsewhere)')"></p>
+                                <template x-for="(n, idx) in recipeCartResult.not_found" :key="'n' + idx">
+                                    <div class="py-1">
+                                        <div x-text="n.product || n.ingredient"></div>
+                                        <div class="text-xs" style="color: var(--text-tertiary);" x-text="n.why"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                        <template x-if="(recipeCartResult.covered || []).length">
+                            <p class="mt-3 text-xs" style="color: var(--text-tertiary);"
+                               x-text="t('recipe_cart.covered', {}, 'Bought once for several lines:') + ' ' + recipeCartResult.covered.map((c) => c.ingredient).join('; ')"></p>
+                        </template>
+                        <p class="mt-3 text-xs" style="color: var(--text-tertiary);"
+                           x-text="t('recipe_cart.check_cart', {}, 'Check the cart before you check out; quantities are best guesses.')"></p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button @click="closeRecipeCart()"
+                                class="flex-1 px-4 py-2 rounded font-medium transition-colors"
+                                style="background-color: var(--bg-tertiary); color: var(--text-primary);"
+                                x-text="t('common.close', {}, 'Close')"></button>
+                        <a :href="RecipeCart.SETTINGS.CART_URL" target="_blank" rel="noopener"
+                           class="flex-1 px-4 py-2 rounded font-medium text-white text-center transition-colors"
+                           style="background-color: var(--accent-primary);"
+                           x-text="t('recipe_cart.open_cart', {}, 'Open cart')"></a>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Error -->
+            <template x-if="recipeCartStatus === 'error'">
+                <div>
+                    <p class="mb-3 text-sm" style="color: var(--error, #ef4444);" x-text="recipeCartError"></p>
+                    <div class="flex gap-2">
+                        <button @click="closeRecipeCart()"
+                                class="flex-1 px-4 py-2 rounded font-medium transition-colors"
+                                style="background-color: var(--bg-tertiary); color: var(--text-primary);"
+                                x-text="t('common.close', {}, 'Close')"></button>
+                        <button @click="recipeCartStatus = 'select'"
+                                class="flex-1 px-4 py-2 rounded font-medium text-white transition-colors"
+                                style="background-color: var(--accent-primary);"
+                                x-text="t('recipe_cart.back', {}, 'Back')"></button>
+                    </div>
+                </div>
+            </template>
         </div>
     </div>
 

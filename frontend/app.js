@@ -336,6 +336,9 @@ function noteApp() {
         showRecipeCartModal: false,
         recipeCartTitle: '',
         recipeCartItems: [], // { text, group, staple, selected }
+        recipeCartStatus: 'select', // 'select' | 'working' | 'done' | 'error'
+        recipeCartResult: null, // grocery-cart service reply: { added, not_found, covered, not_searched, store }
+        recipeCartError: '',
         zenMode: false,
         // Hides only the .sidebar-panel content (files / search / tags / outline / etc.) while
         // keeping the icon rail visible — a lighter "focus mode" than zenMode. Persisted via
@@ -8628,11 +8631,52 @@ function noteApp() {
             this.recipeCartTitle = RecipeCart.noteTitle(this.currentNote, this.noteContent);
             this.recipeCartItems = RecipeCart.parseIngredients(this.noteContent)
                 .map((item) => ({ ...item, selected: !item.staple }));
+            this.recipeCartStatus = 'select';
+            this.recipeCartResult = null;
+            this.recipeCartError = '';
             this.showRecipeCartModal = true;
         },
 
         closeRecipeCart() {
+            if (this.recipeCartStatus === 'working') return; // the add is still running server-side
             this.showRecipeCartModal = false;
+        },
+
+        recipeCartNoteUrl() {
+            const encodedPath = this.currentNote.replace(/\.md$/, '')
+                .split('/').map((segment) => encodeURIComponent(segment)).join('/');
+            return `${window.location.origin}/${encodedPath}`;
+        },
+
+        // Sends the ticked ingredients to the grocery-cart service (docs.rutlen.net/grocery-cart,
+        // a separate container behind Caddy and the docs login), which matches each one to a store
+        // product and adds them to the pickup cart through the Kroger API.
+        async addRecipeToCart() {
+            const selected = this.recipeCartItems.filter((i) => i.selected);
+            if (!selected.length || this.recipeCartStatus === 'working') return;
+            this.recipeCartStatus = 'working';
+            this.recipeCartError = '';
+            try {
+                const response = await fetch(RecipeCart.SETTINGS.CART_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        title: this.recipeCartTitle,
+                        url: this.recipeCartNoteUrl(),
+                        items: selected.map((i) => ({ text: i.text, group: i.group })),
+                    }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.message || `HTTP ${response.status}`);
+                }
+                this.recipeCartResult = data;
+                this.recipeCartStatus = 'done';
+            } catch (error) {
+                this.recipeCartError = error.message || String(error);
+                this.recipeCartStatus = 'error';
+            }
         },
 
         get recipeCartSelectedCount() {
@@ -8642,11 +8686,9 @@ function noteApp() {
         async sendRecipeCart() {
             const selected = this.recipeCartItems.filter((i) => i.selected);
             if (!selected.length) return;
-            const encodedPath = this.currentNote.replace(/\.md$/, '')
-                .split('/').map((segment) => encodeURIComponent(segment)).join('/');
             const request = RecipeCart.buildRequest({
                 title: this.recipeCartTitle,
-                url: `${window.location.origin}/${encodedPath}`,
+                url: this.recipeCartNoteUrl(),
                 items: selected,
                 skipped: this.recipeCartItems.filter((i) => !i.selected).map((i) => i.text),
             });

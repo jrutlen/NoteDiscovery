@@ -140,11 +140,20 @@
     "exit_hint": "Exit Zen Mode (Esc)"
   },
   "recipe_cart": {
-    "button_tooltip": "Add ingredients to grocery cart (Claude Duet)",
+    "button_tooltip": "Add ingredients to the grocery cart",
     "modal_title": "Add to grocery cart",
-    "description": "Ticked items go in the request. Basic spices start unticked because they are on hand. The request is copied and Claude Duet opens: paste it there.",
+    "description": "Ticked items are matched to store products and added to the pickup cart. Basic spices start unticked because they are on hand.",
     "on_hand": "on hand",
+    "add": "Add to cart ({{count}})",
+    "working": "Adding… (about 10 s)",
+    "send_duet": "Or copy a request for Claude Duet instead",
     "send": "Copy & open Duet ({{count}})",
+    "added_title": "Added {{count}} items to the cart",
+    "not_found_title": "Not found at this store (get these elsewhere)",
+    "covered": "Bought once for several lines:",
+    "check_cart": "Check the cart before you check out; quantities are best guesses.",
+    "open_cart": "Open cart",
+    "back": "Back",
     "copied": "Request copied. Paste it into Claude Duet.",
     "copy_failed": "Could not copy the request to the clipboard."
   },
