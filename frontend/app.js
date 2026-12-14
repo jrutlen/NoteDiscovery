@@ -332,6 +332,10 @@ function noteApp() {
         _saveQueued: false,        // A save was requested while another was in flight
         _saveConflictOpen: false,  // The "changed elsewhere" prompt is showing; saves wait
         linkCopied: false,
+        // Recipe → grocery cart dialog (fork feature, see recipe-cart.js)
+        showRecipeCartModal: false,
+        recipeCartTitle: '',
+        recipeCartItems: [], // { text, group, staple, selected }
         zenMode: false,
         // Hides only the .sidebar-panel content (files / search / tags / outline / etc.) while
         // keeping the icon rail visible — a lighter "focus mode" than zenMode. Persisted via
@@ -8607,6 +8611,63 @@ function noteApp() {
             setTimeout(() => {
                 this.linkCopied = false;
             }, 1500);
+        },
+
+        // ==================== RECIPE → GROCERY CART (fork feature) ====================
+        // The cart button shows on recipe notes (see RecipeCart.isRecipeNote). It lists
+        // the ingredients with basic spices unticked, then copies a request for Claude
+        // Duet and opens Duet, where the request is pasted.
+
+        get isRecipeNote() {
+            return !!window.RecipeCart
+                && window.RecipeCart.isRecipeNote(this.currentNote, this.currentNoteTags, this.noteContent);
+        },
+
+        openRecipeCart() {
+            if (!this.isRecipeNote) return;
+            this.recipeCartTitle = RecipeCart.noteTitle(this.currentNote, this.noteContent);
+            this.recipeCartItems = RecipeCart.parseIngredients(this.noteContent)
+                .map((item) => ({ ...item, selected: !item.staple }));
+            this.showRecipeCartModal = true;
+        },
+
+        closeRecipeCart() {
+            this.showRecipeCartModal = false;
+        },
+
+        get recipeCartSelectedCount() {
+            return this.recipeCartItems.filter((i) => i.selected).length;
+        },
+
+        async sendRecipeCart() {
+            const selected = this.recipeCartItems.filter((i) => i.selected);
+            if (!selected.length) return;
+            const encodedPath = this.currentNote.replace(/\.md$/, '')
+                .split('/').map((segment) => encodeURIComponent(segment)).join('/');
+            const request = RecipeCart.buildRequest({
+                title: this.recipeCartTitle,
+                url: `${window.location.origin}/${encodedPath}`,
+                items: selected,
+                skipped: this.recipeCartItems.filter((i) => !i.selected).map((i) => i.text),
+            });
+            let copied = true;
+            try {
+                await navigator.clipboard.writeText(request);
+            } catch (error) {
+                const textArea = document.createElement('textarea');
+                textArea.value = request;
+                document.body.appendChild(textArea);
+                textArea.select();
+                copied = document.execCommand('copy');
+                document.body.removeChild(textArea);
+            }
+            if (!copied) {
+                this.toast(this.t('recipe_cart.copy_failed', {}, 'Could not copy the request to the clipboard.'), { type: 'error' });
+                return;
+            }
+            window.open(RecipeCart.SETTINGS.DUET_URL, '_blank', 'noopener');
+            this.showRecipeCartModal = false;
+            this.toast(this.t('recipe_cart.copied', {}, 'Request copied. Paste it into Claude Duet.'), { type: 'success', durationMs: 8000 });
         },
         
         // ============================================================================

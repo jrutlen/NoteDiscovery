@@ -2628,6 +2628,24 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
                                     </svg>
                                 </button>
+                                <!-- Recipe → grocery cart (fork feature, recipe-cart.js) -->
+                                <template x-if="isRecipeNote">
+                                    <div class="flex items-center">
+                                        <div style="width: 1px; height: 20px; background-color: var(--border-primary);"></div>
+                                        <button 
+                                            @click="openRecipeCart()"
+                                            class="p-2 transition"
+                                            style="color: var(--text-secondary);"
+                                            :title="t('recipe_cart.button_tooltip', {}, 'Add ingredients to grocery cart (Claude Duet)')"
+                                            @mouseenter="$el.style.backgroundColor = 'var(--bg-secondary)'"
+                                            @mouseleave="$el.style.backgroundColor = 'transparent'"
+                                        >
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </template>
                                 <div style="width: 1px; height: 20px; background-color: var(--border-primary);"></div>
                                 <button 
                                     @click="copyNoteLink()"
@@ -3681,6 +3699,66 @@
         </div>
     </div>
 
+    <!-- Recipe → Grocery Cart Modal (fork feature, recipe-cart.js) -->
+    <div x-show="showRecipeCartModal" 
+         @click.self="closeRecipeCart()"
+         @keydown.escape.window="showRecipeCartModal && closeRecipeCart()"
+         class="fixed inset-0 flex items-center justify-center"
+         style="background-color: rgba(0, 0, 0, 0.5); z-index: 1100;"
+         x-cloak>
+        <div class="rounded-lg shadow-xl p-6 max-w-lg w-full mx-4 flex flex-col"
+             style="background-color: var(--bg-secondary); color: var(--text-primary); max-height: 85vh;"
+             @click.stop>
+            <h2 class="text-xl font-bold mb-1 flex items-center gap-2" style="color: var(--text-primary);">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                </svg>
+                <span x-text="t('recipe_cart.modal_title', {}, 'Add to grocery cart')"></span>
+            </h2>
+            <p class="mb-3 text-sm" style="color: var(--text-secondary);">
+                <span x-text="recipeCartTitle"></span>
+                <span x-text="' · ' + (window.RecipeCart ? RecipeCart.SETTINGS.STORE : '')"></span>
+            </p>
+            <p class="mb-3 text-xs" style="color: var(--text-tertiary);" x-text="t('recipe_cart.description', {}, 'Ticked items go in the request. Basic spices start unticked because they are on hand. The request is copied and Claude Duet opens: paste it there.')"></p>
+
+            <div class="overflow-y-auto mb-4 rounded border" style="border-color: var(--border-primary);">
+                <template x-for="(item, idx) in recipeCartItems" :key="idx">
+                    <div>
+                        <div x-show="item.group && (idx === 0 || recipeCartItems[idx - 1].group !== item.group)"
+                             class="px-3 pt-2 pb-1 text-xs font-semibold uppercase"
+                             style="color: var(--text-tertiary);"
+                             x-text="item.group"></div>
+                        <label class="flex items-start gap-2 px-3 py-1.5 text-sm cursor-pointer"
+                               :style="item.selected ? 'color: var(--text-primary);' : 'color: var(--text-tertiary);'">
+                            <input type="checkbox" class="mt-1 flex-shrink-0" x-model="item.selected" />
+                            <span class="flex-1" x-text="item.text"></span>
+                            <span x-show="item.staple" class="text-xs px-1.5 rounded flex-shrink-0"
+                                  style="background-color: var(--bg-tertiary); color: var(--text-tertiary);"
+                                  x-text="t('recipe_cart.on_hand', {}, 'on hand')"></span>
+                        </label>
+                    </div>
+                </template>
+            </div>
+
+            <div class="flex gap-2">
+                <button 
+                    @click="closeRecipeCart()"
+                    class="flex-1 px-4 py-2 rounded font-medium transition-colors"
+                    style="background-color: var(--bg-tertiary); color: var(--text-primary);"
+                    x-text="t('common.cancel', {}, 'Cancel')"
+                ></button>
+                <button 
+                    @click="sendRecipeCart()"
+                    :disabled="recipeCartSelectedCount === 0"
+                    :class="recipeCartSelectedCount === 0 ? 'opacity-50 cursor-not-allowed' : ''"
+                    class="flex-1 px-4 py-2 rounded font-medium text-white transition-colors"
+                    style="background-color: var(--accent-primary);"
+                    x-text="t('recipe_cart.send', { count: recipeCartSelectedCount }, 'Copy request & open Duet ({{count}})')"
+                ></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Share Modal -->
     <div x-show="showShareModal" 
          @click.self="closeShareModal()"
@@ -3942,6 +4020,7 @@
     
     <!-- ?v= is the app version, so a release cannot be served from a stale cache -->
     <script src="/static/editor-markdown-continue.js?v=__APP_VERSION__"></script>
+    <script src="/static/recipe-cart.js?v=__APP_VERSION__"></script>
     <script src="/static/app.js?v=__APP_VERSION__"></script>
     
     <!-- PWA Service Worker Registration -->
