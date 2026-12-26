@@ -830,7 +830,10 @@ def search_notes(notes_dir: str, query: str) -> List[Dict]:
     if not folded_query:
         return results
 
-    ensure_index_built(notes_dir)
+    # A cached walk (1 s TTL) rather than ensure_index_built: the page doesn't
+    # poll, so without this a tab left open never sees files written outside
+    # the app (an editor, sync, ssh) and their words stay unsearchable.
+    scan_notes_fast_walk(notes_dir, use_cache=True, include_media=True)
     note_index.ensure_search_index(notes_dir)
     candidates = note_index.get_search_candidates(query)
 

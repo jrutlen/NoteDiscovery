@@ -102,6 +102,10 @@ class NoteIndex:
         # part is already built.
         self._built = False
         self._search_built = False
+        # Notes whose file changed on disk without going through the app (an
+        # editor, sync, ssh). bulk_set spots them by mtime; their search terms
+        # are re-read on the next /api/search.
+        self._search_dirty: Set[str] = set()
         self._raw_fingerprint: Optional[int] = None  # short-circuits no-op rebuilds
 
         self._stats = {
@@ -135,6 +139,7 @@ class NoteIndex:
             self._links_backward.clear()
             self._wikilink_tokens.clear()
             self._search_terms.clear()
+            self._search_dirty.clear()
             self._built = False
             self._search_built = False
             self._raw_fingerprint = None
@@ -147,7 +152,18 @@ class NoteIndex:
         """Build the search index on demand. Returns True when ready, False
         only if the main index isn't built yet. File I/O happens OUTSIDE the
         lock so other reads aren't blocked."""
-        if self._search_built:
+        if self._search_built and not self._search_dirty:
+            return True
+
+        with self._lock:
+            if self._search_built:
+                dirty = [p for p in self._search_dirty
+                         if (r := self._notes.get(p)) is not None and r.type == "note"]
+                self._search_dirty.clear()
+            else:
+                dirty = None
+        if dirty is not None:
+            self._refresh_search_terms(notes_dir, dirty)
             return True
 
         with self._lock:
@@ -175,9 +191,25 @@ class NoteIndex:
                 for term in terms:
                     self._search_terms.setdefault(term, set()).add(path)
             self._search_built = True
+            self._search_dirty.clear()
             self._stats["search_build_count"] += 1
             self._stats["last_search_build_ms"] = (time.perf_counter() - t0) * 1000
         return True
+
+    def _refresh_search_terms(self, notes_dir: str, paths: List[str]) -> None:
+        """Re-read these notes from disk and replace their search terms."""
+        base = Path(notes_dir)
+        contents: Dict[str, str] = {}
+        for rel in paths:
+            try:
+                with open(base / rel, "r", encoding="utf-8") as f:
+                    contents[rel] = f.read()
+            except Exception:
+                contents[rel] = ""
+        with self._lock:
+            for rel, content in contents.items():
+                if rel in self._notes:
+                    self._update_search_for_note_unlocked(rel, content)
 
     def bulk_set(
         self,
@@ -195,6 +227,17 @@ class NoteIndex:
                 return
 
             t0 = time.perf_counter()
+
+            if self._search_built:
+                # New notes, or notes whose mtime moved since the index last
+                # saw them, were written outside the app: queue their terms.
+                old_notes = self._notes
+                for n in notes_meta:
+                    if n.type != "note":
+                        continue
+                    old = old_notes.get(n.path)
+                    if old is None or old.mtime != n.mtime:
+                        self._search_dirty.add(n.path)
 
             self._notes = {n.path: n for n in notes_meta}
             self._folders = set(folders)
